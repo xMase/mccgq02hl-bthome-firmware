@@ -13,3 +13,5 @@ build/
 firmware/secrets.h
 tests/host/build/
 .tokensave/
+# Jig renders, slices and previews (regenerable)
+jig/out/

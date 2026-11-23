@@ -41,6 +41,7 @@ SHELLCHECK_IMAGE=docker.io/koalaman/shellcheck:v0.11.0@sha256:61862eba1fcf09a484
 SHFMT_IMAGE=docker.io/mvdan/shfmt:v3.14.1@sha256:8c06884a35683d8763fba6c0d9484d11a61a96da65f8d497d6f625825a6043f2
 GITLEAKS_IMAGE=ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
 ACTIONLINT_IMAGE=docker.io/rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+OPENSCAD_IMAGE=docker.io/openscad/openscad:trixie.2026-11-16@sha256:c7e532e701d3add64de98c317abbbcacbf1ab9efb656014dcb001b90e7538c38
 GRYPE_IMAGE=docker.io/anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c
 CIMAGE=localhost/mccgq02hl-quality:$(sha256sum tools/quality/Containerfile | cut -c1-12)
 PODMAN=(podman run --rm --security-opt label=disable -v "$ROOT:/src" -w /src)
@@ -73,6 +74,7 @@ PY=$(files '*.py')
 SH=$(files '*.sh')
 YML=$(files '*.yml' '*.yaml')
 C_ALL=$(files '*.c' '*.h')
+SCAD=$(files '*.scad')
 # The generated Silicon Labs files are not tracked; every tracked C file is project code.
 
 FAILED=0
@@ -92,6 +94,23 @@ check() { # check <name> <function>
 
 # --- lint -------------------------------------------------------------------------------------
 c_ruff() { "$PYBIN/ruff" check --no-cache $PY; }
+# Every jig part renders; its assert() calls are the tests and any warning fails.
+# config.scad and jig.scad hold only values and helpers (nothing to render).
+c_openscad() {
+  local f rc=0
+  for f in $SCAD; do
+    case $f in */config.scad | */jig.scad) continue ;; esac
+    echo "== $f"
+    "${PODMAN[@]}" "$OPENSCAD_IMAGE" openscad --hardwarnings --export-format binstl -o /dev/null "$f" || rc=1
+  done
+  return $rc
+}
+# SCA2D exits non-zero on errors (undefined names, parse errors); warnings and info only log.
+c_sca2d() {
+  local f rc=0
+  for f in $SCAD; do "$PYBIN/sca2d" "$f" || rc=1; done
+  return $rc
+}
 # actionlint also runs shellcheck on the run: blocks of the workflows.
 c_actionlint() { "${PODMAN[@]}" "$ACTIONLINT_IMAGE"; }
 c_shellcheck() { "${PODMAN[@]}" "$SHELLCHECK_IMAGE" -x -P /src $SH; }
@@ -195,13 +214,16 @@ c_lizard() {
 }
 longest() { LC_ALL=C xargs wc -l | grep -v ' total$' | sort -rn | head -1; }
 c_file_length() {
-  local c py rc=0
+  local c py scad rc=0
   c=$(echo "$C_ALL" | longest)
   py=$(echo "$PY" | longest)
+  scad=$(echo "$SCAD" | longest)
   echo "longest C file:      $c (limit $FILE_LINES_C_MAX)"
   echo "longest Python file: $py (limit $FILE_LINES_PY_MAX)"
   [ "$(echo "$c" | awk '{print $1}')" -le "$FILE_LINES_C_MAX" ] || rc=1
+  echo "longest OpenSCAD file: $scad (limit $FILE_LINES_SCAD_MAX)"
   [ "$(echo "$py" | awk '{print $1}')" -le "$FILE_LINES_PY_MAX" ] || rc=1
+  [ "$(echo "$scad" | awk '{print $1}')" -le "$FILE_LINES_SCAD_MAX" ] || rc=1
   return $rc
 }
 c_pylint_cycles() { PYLINTHOME="$Q/pylint" "$PYBIN/pylint" --disable=all --enable=cyclic-import $PY; }
@@ -337,6 +359,8 @@ want lint && {
   check ruff c_ruff
   check shellcheck c_shellcheck
   check actionlint c_actionlint
+  check openscad c_openscad
+  check sca2d c_sca2d
   check clang-tidy c_clang_tidy
 }
 want format && {

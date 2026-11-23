@@ -46,6 +46,8 @@ Approved tools (2026-11-19; do not substitute without the owner's approval):
 | Lint, GitHub Actions | actionlint (image with shellcheck for the `run:` blocks) | 1.7.12, `rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667` | MIT | github.com/rhysd/actionlint | yamllint: YAML syntax only, no Actions schema | 2026-03-30 / 2026-04-19 / about 4, one main |
 | Format check, YAML | yamlfmt `-lint` (defaults) | 0.21.0, `yamlfmt_0.21.0_Linux_x86_64.tar.gz` + sha256 from `checksums.txt` | Apache-2.0 | github.com/google/yamlfmt | yamllint: linter, not formatter | 2026-01-05 / 2026-10-13 / about 8 |
 | SAST, GitHub Actions | zizmor `--offline` | 1.32.0, PyPI, hashed in `tools/quality/requirements-dev.txt` | MIT | github.com/zizmorcore/zizmor | poutine: telemetry on by default | 2026-11-02 / 2026-11-19 / about 3, one main |
+| Render + asserts, OpenSCAD | openscad `--hardwarnings` on every part in `jig/` (not `config.scad`, `jig.scad`) | dev snapshot 2026.11.16, `openscad/openscad:trixie.2026-11-16@sha256:c7e532e701d3add64de98c317abbbcacbf1ab9efb656014dcb001b90e7538c38` | GPL-2.0 | github.com/openscad/docker-openscad | `openscad/openscad:latest`: 2021.01, no Manifold | weekly builds / 2026-11 / over 20 authors in 12 months |
+| Lint, OpenSCAD | SCA2D (fails on errors: undefined names, parse errors) | 0.4.0, PyPI, hashed in `tools/quality/requirements-dev.txt` | GPL-3.0 | gitlab.com/bath_open_instrumentation_group/sca2d | openscad-lsp: editor only, no batch mode | 2026-06-02 / not checked / 2 |
 | Own scripts | layer boundaries, unused files, flash-map contract, long files, `shortcut:` list | | | `scripts/quality-check.sh` | |  |
 
 The three GitHub Actions tools (approved 2026-11-20) cover the release workflow
@@ -57,6 +59,12 @@ yamlfmt send no telemetry (their docs are silent). The release scripts `tools/sd
 Exception (approved 2026-11-19): shellcheck 0.11.0 (2025-08-04) is older than the 12-month release
 rule, but it is the newest release, the repository is active and no other tool lints shell for bugs.
 Recheck at the next gate change.
+The OpenSCAD jig (`jig/`, approved 2026-11-23): the render is also the mesh check (Manifold
+writes only manifold meshes); admesh, the PNG views and the clash pairs stay in `jig/check.sh`
+(local, distrobox `openscad`, nightly 2026.11.20; the gate image is 2026.11.16). Structure: the
+longest `.scad` file only (`FILE_LINES_SCAD_MAX`); lizard has no OpenSCAD support. No format check:
+scad-format was rejected (one maintainer, repository under a year old, its dry run exits 0). Not
+verified: that SCA2D sends no telemetry (its docs are silent).
 Left out: Tcl (OpenOCD scripts need hardware).
 Import cycles in C: `misc-header-include-cycle` runs inside the clang-tidy check, with the SDK
 header cycles ignored (vendor code). Layer rule: `bthome`, `counter`, `diag`, `door` and `battery`

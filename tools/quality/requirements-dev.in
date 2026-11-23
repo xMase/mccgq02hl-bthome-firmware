@@ -12,3 +12,4 @@ deptry==0.25.1
 gcovr==8.8
 coverage==7.17.3
 zizmor==1.32.0
+sca2d==0.4.0
