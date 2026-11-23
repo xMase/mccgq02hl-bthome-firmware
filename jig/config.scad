@@ -72,19 +72,19 @@ disc_pitch = 25;
 plug_d      = 20.4;         // print 3: slides in and out, no wobble
 plug_h      = 2.0;          // 1.2 under the PCB
 plug_wall   = 0.6;          // least wall between a bore or slot and the plug side
-pin_len     = 16.0;         // KooingTech P75-B1; sellers 15.8-16.4, not measured
-pin_travel  = 2.5;          // sellers 2.5-3, not measured
+pin_len     = 16.0;         // KooingTech P75-B1 (needle tip), measured about 16
+pin_travel  = 3.0;          // measured: 12.98 fully pressed
 pin_d       = 1.02;         // barrel
 pin_bore    = 1.6;          // print 1: the pin slides in with little play
-tip_free    = recess_depth + 1.2;   // about half the travel: +-0.7 of error still contacts
+tip_free    = recess_depth + 1.2;   // 1.2 of 3.0 travel: -0.4/+1.0 of error keeps 0.8 margin
 tail_z      = tip_free - pin_len;   // the barrel tails rest on the bore floors here
 floor_t     = 2.0;          // printed floor under the blind bores; base bottom at tail_z - floor_t
 base_x      = [-20, 20];
 wire_od     = 0.6;
 groove      = [1.4, 1.4];   // width, depth into the base bottom face
 // Per bore: width, reach beyond the bore wall. Narrower than the barrel, so the
-// tail cannot drop in; the barrel leans 0.52 towards a 1.0 slot (0.29 in a plain bore).
-wire_slot   = [1.0, 1.0];
+// tail cannot drop in; the barrel leans 0.38 towards a 0.8 slot (0.29 in a plain bore).
+wire_slot   = [0.8, 1.0];   // coupon: 0.8 leans less; wire pass not confirmed
 wire_exit   = [20, -6.0];   // on the +x side, opposite the sensor entry (-x); every groove ends here
 exit_w      = 3.0;          // the bundle leaves through a slot this wide
 // Groove waypoints per pad between the slot and wire_exit, clear of the other
@@ -112,7 +112,7 @@ beam_z      = sensor_h + tip_free + slide_clear;    // beam underside
 screw_d     = 12;
 thread_e    = 0.5;
 pitch       = 3.0;
-thread_clear = 0.35;        // radial, nut over screw; set from the coupon
+thread_clear = 0.25;        // radial, nut over screw; coupon: tightest nut, turns by hand, no wobble
 nut_chamfer = 0.6;
 membrane_h  = 0.4;          // two layers across the nut hole: the beam bridge prints unbroken; cut out before use
 pad_d       = 10;

@@ -62,7 +62,7 @@ left, E, G and H are on the right (H outermost).
 
 These values are estimates; correct them in `config.scad`:
 
-- `pin_len` and `pin_travel` (sellers give 15.8-16.4 mm and 2.5-3 mm): the free tip must stand
+- `pin_len` and `pin_travel` (measured 16.0 and 3.0 on the P75-B1 pins; other pins differ): the free tip must stand
   `recess_depth + 1.2` above the base top.
 - `recess_depth` (3.2, from the cell thickness) and `sensor_h` (14.5, official; the screw covers
   `sensor_tol` = 0.5 either way).
