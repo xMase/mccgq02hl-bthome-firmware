@@ -38,7 +38,7 @@ probe_pads = ["A", "D", "E", "G", "H"];
 // wall slopes (a 1.3 mm band shows on the left), so the floor is narrower.
 // A CR2032 is 20.0 x 3.2 mm.
 recess_c = [0.7, 0.6];      // print 2: pads sat 0.4 -x, 0.2 -y in the holes of (0.3, 0.4); print 3: centred within 0.1
-recess_depth = 3.2;         // estimated from the cell, not measured
+recess_depth = 3.2;         // sensor sinks 1.0-1.5 on pins at tip_free 4.4 (owner); a rim-to-pad reading of 4.53 disagreed
 recess_d    = 20.5;         // views only: print 3, a 20.4 plug slides freely, 20.6 is firm
 
 // Raised parts on the PCB that the part must clear.
@@ -95,7 +95,7 @@ wire_paths  = [["A", [[-6.0, -6.0]]], ["G", [[7.0, 2.5]]], ["H", [[9.5, 2.5]]]];
 // conflicts with the official 34.0, so no part touches its sides.
 body_c      = [0.8, 6.1];
 body_xy     = [25.1, 32.3];
-sensor_h    = 14.5;         // mi.com, not measured
+sensor_h    = 11.72;        // measured without the back cover, as it sits in the jig (owner)
 sensor_tol  = 0.5;          // thickness error the screw travel covers
 
 // Portal: two posts at the y ends of the sensor and a beam over it with the nut.

@@ -51,11 +51,12 @@ left, E, G and H are on the right (H outermost).
 
 ## Use
 
-1. Unscrew the knob (counter-clockwise) until the pad is inside the beam, about 2 turns.
-2. Slide the sensor in from the left (the side without wires), recess down, lifted over the pin
+1. Take the back cover and the battery off the sensor.
+2. Unscrew the knob (counter-clockwise) until the pad is inside the beam, about 2.5 turns.
+3. Slide the sensor in from the left (the side without wires), recess down, lifted over the pin
    tips (about 4.5 mm above the base): do not push the pins sideways.
-3. Lower it onto the plug with the battery clip in the clip cut.
-4. Turn the knob clockwise until the pad holds the sensor down. The base top sets the pin
+4. Lower it onto the plug with the battery clip in the clip cut.
+5. Turn the knob clockwise until the pad holds the sensor down. The base top sets the pin
    compression, so more torque does not press the pins harder.
 
 ## Measure after the first print
@@ -64,7 +65,7 @@ These values are estimates; correct them in `config.scad`:
 
 - `pin_len` and `pin_travel` (measured 16.0 and 3.0 on the P75-B1 pins; other pins differ): the free tip must stand
   `recess_depth + 1.2` above the base top.
-- `recess_depth` (3.2, from the cell thickness) and `sensor_h` (14.5, official; the screw covers
-  `sensor_tol` = 0.5 either way).
+- `recess_depth` (3.2: the sensor sinks 1.0-1.5 mm on the pins) and `sensor_h` (11.72), both with the back
+  cover off, as the sensor sits in the jig; the screw covers `sensor_tol` = 0.5 either way.
 - Whether the beam underside (a 36 mm bridge) printed cleanly, and whether the pin tips land on
   the pads (the slot lets a barrel lean towards it, up to about 0.5 mm with a 1.0 slot).
