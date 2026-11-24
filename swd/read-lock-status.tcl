@@ -25,6 +25,8 @@ foreach delay_ms {1 5 20 50 100 200} {
         sleep 10
         adapter deassert srst
         sleep $delay_ms
+        # The reset drops the SWD link: connect the DP again, or the first read after it fails.
+        catch {dap init}
         if {[catch {silabs_s2_dci_read_se_status} err]} {
             echo "delay $delay_ms ms try $try: failed: $err"
         } else {
