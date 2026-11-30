@@ -13,8 +13,7 @@ if {![info exists STOCK] || ![file exists $STOCK] || [file size $STOCK] != 0x800
     shutdown
 }
 source swd/halt-after-reset.tcl
-if {![halt_after_reset]} {
-    echo "RESULT: could not halt the CPU"
+if {![halt_for_write]} {
     shutdown
 }
 flash erase_address 0x0 0x80000

@@ -203,6 +203,10 @@ leaves the CPU halted.
 distrobox enter efr32 -- openocd -c "set BTL build/bootloader/bootloader-crc.bin" -f swd/flash-bootloader.tcl
 ```
 
+If a write script prints `run the same command again`, run it again. The chip slept when OpenOCD
+started, so the flash commands were missing and nothing was written. The script left the CPU
+halted, so the next run finds the chip awake.
+
 Then write the app. The script erases 0x12000-0x73FFF, writes the image, verifies it and resets.
 It keeps NVM3 (0x74000-0x7DFFF), so the encryption counter does not restart. Flash the `-crc`
 image: the bootloader checks its CRC32 at every boot. For the first install use the debug build:

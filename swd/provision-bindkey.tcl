@@ -82,8 +82,7 @@ if {$main_addr eq "" || $hand_addr eq ""} {
 set bp_addr [expr {$main_addr & ~1}]  ;# clear the Thumb bit in case the symbol value carries it (nm prints main even)
 
 source swd/halt-after-reset.tcl
-if {![halt_after_reset]} {
-    echo "RESULT: could not halt the CPU"
+if {![halt_for_write]} {
     shutdown
 }
 lassign [restart_to_reset_vector] restarted cleared

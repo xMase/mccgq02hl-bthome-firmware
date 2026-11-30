@@ -11,8 +11,9 @@ source [find target/silabs/xg21.cfg]
 # The wires to the test pads are long: 1 MHz (the config default) gives SWD JUNK acks.
 adapter speed 100
 reset_config srst_only srst_nogate
-# init fails when the chip sleeps; the adapter is up anyway, so the reset pulses below still work.
-catch init
+# init fails when the chip sleeps. It then stops before the flash setup, so the flash commands do
+# not exist in this run; the adapter is up anyway, so the reset pulses below still work.
+set init_ok [expr {![catch init]}]
 
 proc halt_after_reset {} {
     for {set try 1} {$try <= 100} {incr try} {
@@ -32,6 +33,21 @@ proc halt_after_reset {} {
         echo "try $try: no halt: $err"
     }
     return 0
+}
+
+# For the scripts that write: halt, and stop when init failed. The CPU stays halted, so the chip
+# is awake when the same command runs again and init then completes.
+proc halt_for_write {} {
+    global init_ok
+    if {![halt_after_reset]} {
+        echo "RESULT: could not halt the CPU"
+        return 0
+    }
+    if {!$init_ok} {
+        echo "RESULT: the chip slept at init, so the flash commands are missing; nothing written. CPU halted: run the same command again"
+        return 0
+    }
+    return 1
 }
 
 proc reset_and_run {} {

@@ -20,8 +20,7 @@ if {[file size $APP] > 0x62000} {
     shutdown
 }
 source swd/halt-after-reset.tcl
-if {![halt_after_reset]} {
-    echo "RESULT: could not halt the CPU"
+if {![halt_for_write]} {
     shutdown
 }
 flash erase_address 0x12000 [expr {[info exists ERASE_NVM3] ? 0x6e000 : 0x62000}]

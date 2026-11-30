@@ -38,6 +38,8 @@ foreach delay_ms {1 5 20 50} {
         sleep $delay_ms
         # The reset drops the SWD link: connect the DP again, or the first read after it fails.
         catch {dap init}
+        # After a failed init the DCI access port was never examined: DCI reads give "Memory not ready".
+        catch {efm32.dci arp_examine}
         if {[catch {read_se_status_raw} err]} {
             echo "delay $delay_ms ms try $try: failed: $err"
         } else {
