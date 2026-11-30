@@ -11,6 +11,7 @@ source [find target/silabs/xg21.cfg]
 # The wires to the test pads are long: 1 MHz (the config default) gives SWD JUNK acks.
 adapter speed 100
 reset_config srst_only srst_nogate
+# init fails when the chip sleeps; the adapter is up anyway, so the reset pulses below still work.
 catch init
 
 proc halt_after_reset {} {
@@ -20,6 +21,9 @@ proc halt_after_reset {} {
         adapter deassert srst
         # The Secure Engine boots first: the CPU is reachable only ~12 ms after reset.
         sleep 50
+        # The reset drops the SWD link: connect the DP again, or every examine fails when init
+        # did not complete (chip asleep at init: 0 of 5 sessions halted without it, 5 of 5 with it).
+        catch {dap init}
         if {![catch {efm32.cpu arp_examine} err] && ![catch {halt 100} err]
             && [efm32.cpu curstate] eq "halted"} {
             echo "try $try: CPU halted"

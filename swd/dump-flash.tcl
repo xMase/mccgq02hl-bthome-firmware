@@ -4,35 +4,8 @@
 
 # Read-only: halt the CPU right after a reset pulse, then dump the flash. Writes nothing to the chip.
 # Run from the project folder: openocd -f swd/dump-flash.tcl   (dumps go to dumps/mccgq02hl-*.bin)
-#
-# The stock firmware sleeps and the sleep turns debug off, so the CPU must be halted while it is
-# still awake after boot. A halted CPU does not sleep. Pad A (RESETn) is on debugprobe GP1.
-source [find interface/cmsis-dap.cfg]
-transport select swd
-source [find target/silabs/xg21.cfg]
-# The wires to the test pads are long: 1 MHz (the config default) gives SWD JUNK acks.
-adapter speed 100
-reset_config srst_only srst_nogate
-
-# init fails when the chip sleeps; the adapter is up anyway, so the reset pulses below still work.
-catch init
-
-set halted 0
-for {set try 1} {$try <= 100 && !$halted} {incr try} {
-    adapter assert srst
-    sleep 10
-    adapter deassert srst
-    # The Secure Engine boots first: the CPU is reachable only ~12 ms after reset (50 ms: 4 of 5 halts).
-    sleep 50
-    if {![catch {efm32.cpu arp_examine} err] && ![catch {halt 100} err]
-        && [efm32.cpu curstate] eq "halted"} {
-        set halted 1
-        echo "try $try: CPU halted"
-    } else {
-        echo "try $try: no halt: $err"
-    }
-}
-if {!$halted} {
+source swd/halt-after-reset.tcl
+if {![halt_after_reset]} {
     echo "RESULT: could not halt the CPU"
     shutdown
 }
