@@ -34,6 +34,7 @@ void (*fake_button_cb)(void);
 uint16_t fake_light_code, fake_battery_code;
 bool fake_process_required, fake_led, fake_adv_running;
 uint32_t fake_adv_interval, fake_last_counter;
+int16_t fake_adv_power;
 unsigned fake_packets, fake_reboots, fake_wdog_feeds, fake_led_edges;
 unsigned fake_nvm_fail_at, fake_nvm_calls, fake_bt_fail_at, fake_bt_calls;
 
@@ -266,6 +267,7 @@ sl_status_t sl_bt_advertiser_create_set(uint8_t *handle)
 sl_status_t sl_bt_advertiser_set_tx_power(uint8_t handle, int16_t power, int16_t *set_power)
 {
   (void)handle;
+  fake_adv_power = power;
   *set_power = power;
   return bt_status();
 }

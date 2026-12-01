@@ -30,7 +30,7 @@ component:
   - id: emlib_iadc
   - id: emlib_prs
   - id: emlib_rmu
-  - id: emlib_wdog
+  - id: emlib_burtc
   - id: psa_crypto
   - id: psa_crypto_ccm
   - id: psa_crypto_aes
@@ -75,8 +75,11 @@ configuration:
     value: RAIL_TX_POWER_MODE_2P4GIG_MP
   - name: SL_RAIL_UTIL_PA_VOLTAGE_MV
     value: "3000"
-  # Version 1.0.5 (0x00MMmmpp: major.minor.patch in the low 3 bytes); sent as object F2.
+  # The default cap (80 = 8 dBm) would silently lower the ~10 dBm bursts (app.c BURST_TX_DBM_X10).
+  - name: SL_BT_CONFIG_MAX_TX_POWER
+    value: "100"
+  # Version 1.1.0 (0x00MMmmpp: major.minor.patch in the low 3 bytes); sent as object F2.
   - name: SL_APPLICATION_VERSION
-    value: "0x00010005"
+    value: "0x00010100"
   - name: SL_BT_CONFIG_USER_ADVERTISERS
     value: "1"

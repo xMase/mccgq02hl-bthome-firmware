@@ -140,6 +140,7 @@ extern bool fake_process_required;
 extern bool fake_led;
 extern bool fake_adv_running;
 extern uint32_t fake_adv_interval;
+extern int16_t fake_adv_power;  // last power passed to sl_bt_advertiser_set_tx_power
 extern unsigned fake_packets, fake_reboots, fake_wdog_feeds, fake_led_edges;
 extern uint32_t fake_last_counter;
 // Fault injection: the call with this number (1 = first, 0 = never) returns an error. Counted are

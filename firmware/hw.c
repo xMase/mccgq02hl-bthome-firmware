@@ -8,7 +8,7 @@
 #include "em_gpio.h"
 #include "em_iadc.h"
 #include "em_prs.h"
-#include "em_wdog.h"
+#include "em_burtc.h"
 #include "gpiointerrupt.h"
 #include "app_assert.h"
 #include "sl_clock_manager.h"
@@ -51,6 +51,32 @@ static void button_irq(uint8_t int_no)
   }
 }
 
+// Lean watchdog (AN1426): the BURTC counts 1 Hz on EM4GRPACLK (LFXO) and its compare IRQ resets
+// the chip at 256 s; the 60 s light tick feeds it. WDOG0 is not used: enabled, it costs ~1.8 uA in EM2.
+static void watchdog_init(void)
+{
+  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_BURTC);
+  BURTC_Init_TypeDef burtc = BURTC_INIT_DEFAULT;
+  burtc.start = false;
+  burtc.clkDiv = 32768;
+  BURTC_Init(&burtc);
+  BURTC_CompareSet(0, 256);  // before the first count, so CNT 0 never meets COMP 0
+  // A soft reset keeps the BURTC counting (and IF.COMP set) through an AppLoader session: restart
+  // from 0 and drop the old flags before the IRQ goes on, or a long session resets the app at boot.
+  BURTC_CounterReset();
+  BURTC_IntClear(_BURTC_IF_MASK);
+  BURTC_IntEnable(BURTC_IEN_COMP);
+  NVIC_ClearPendingIRQ(BURTC_IRQn);
+  NVIC_SetPriority(BURTC_IRQn, 0);  // alone at the top priority: no other handler can block it
+  NVIC_EnableIRQ(BURTC_IRQn);
+  // A stopped LFXO would also stop the BURTC: its failure detection resets the chip instead.
+  LFXO->CTRL_SET = LFXO_CTRL_FAILDETEN;
+  LFXO->IF_CLR = LFXO_IF_FAIL;
+  LFXO->IEN_SET = LFXO_IEN_FAIL;
+  NVIC_ClearPendingIRQ(LFXO_IRQn);
+  NVIC_EnableIRQ(LFXO_IRQn);
+}
+
 void hw_init(void)
 {
 #ifndef BUILD_RELEASE
@@ -80,13 +106,7 @@ void hw_init(void)
   PRS_ConnectConsumer((unsigned)ch, prsTypeAsync, prsConsumerIADC0_SINGLETRIGGER);
   NVIC_ClearPendingIRQ(IADC_IRQn);
   NVIC_EnableIRQ(IADC_IRQn);
-  sl_clock_manager_enable_bus_clock(SL_BUS_CLOCK_WDOG0);
-  CMU->WDOG0CLKCTRL = CMU_WDOG0CLKCTRL_CLKSEL_ULFRCO;
-  WDOG_Init_TypeDef wdog = WDOG_INIT_DEFAULT;
-  wdog.perSel = wdogPeriod_256k;  // ~256 s on the 1 kHz ULFRCO; fed by the 60 s light timer
-  wdog.em2Run = true;
-  wdog.debugRun = false;
-  WDOGn_Init(WDOG0, &wdog);
+  watchdog_init();
 }
 
 uint8_t hw_door_level(void)
@@ -199,18 +219,42 @@ void hw_led(bool on)
   }
 }
 
+#ifndef BUILD_RELEASE
+volatile uint8_t g_debug_hang;  // set over SWD: the main loop hangs, the BURTC resets the chip
+#endif
+
 void hw_wdog_feed(void)
 {
-  WDOGn_Feed(WDOG0);
+#ifndef BUILD_RELEASE
+  while (g_debug_hang) {
+  }
+#endif
+  BURTC_CounterReset();
+}
+
+void BURTC_IRQHandler(void)  // cppcheck-suppress unusedFunction ; called by the SDK (vector table)
+{
+  NVIC_SystemReset();
+}
+
+void LFXO_IRQHandler(void)  // cppcheck-suppress unusedFunction ; called by the SDK (vector table)
+{
+  NVIC_SystemReset();
 }
 
 // Overrides the SDK's weak handler (an EM0 busy loop). app_assert's BKPT ends here when no
-// debugger is attached, and so do CPU faults. Wait in EM2 until WDOG0 (em2Run, ~256 s) resets
-// the chip: a fault that persists across boots then costs little battery instead of days of EM0.
-// HardFault runs at priority -1, so no interrupt wakes it; only the watchdog reset ends the wait.
+// debugger is attached, and so do CPU faults. The reset is SYSREQ with an invalid reset word, so
+// the diagnostics count it (cause 0x0040). It waits in EM2 for the BURTC compare (<= 256 s), so a
+// fault that comes back at every boot costs one boot per watchdog period, not a boot loop in EM0.
+// No IRQ can preempt this handler: SEVONPEND lets a pending one wake the WFE. A failed LFXO would
+// stop the BURTC, so its flag also ends the wait.
 void HardFault_Handler(void)  // cppcheck-suppress unusedFunction ; called by the SDK (vector table)
 {
-  for (;;) {
-    EMU_EnterEM2(false);
+  if (BURTC->EN & BURTC_EN_EN) {
+    SCB->SCR |= SCB_SCR_SLEEPDEEP_Msk | SCB_SCR_SEVONPEND_Msk;
+    while (!(BURTC->IF & BURTC_IF_COMP) && !(LFXO->IF & LFXO_IF_FAIL)) {
+      __WFE();
+    }
   }
+  NVIC_SystemReset();
 }

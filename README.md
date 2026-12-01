@@ -6,7 +6,8 @@ through any Bluetooth proxy. No Mi Home, no Xiaomi account, no Xiaomi key.
 
 The door state goes out on every door change and again in a periodic repeat. The stock firmware
 sends the door state only on events. With this firmware, one missed advertisement does not leave
-Home Assistant wrong until the next event: the next idle packet corrects it.
+Home Assistant wrong until the next event: a later idle packet corrects it, within a few idle
+intervals.
 
 You install it once over SWD (you solder wires to test pads). Later updates go over the air
 through an ESPHome Bluetooth proxy, with no probe.
@@ -18,15 +19,17 @@ Release 1.0.5 runs on a real unit and reports to Home Assistant.
 What works:
 
 - Encrypted BTHome v2 (AES-CCM). The bindkey lives in NVM3 on the chip, never in the image.
-- Door state in every packet. A door change sends a 3 s burst (50 ms interval), then one packet
-  every 10 s.
+- Door state in every packet. A door change sends a 3 s burst (50 ms interval, ~10 dBm), then
+  one packet every 30 s (0 dBm).
 - Light every 60 s, as a raw ADC code (not lux). Home Assistant does the thresholds.
-- Battery voltage measured under radio load: once 10 s after boot, then every hour.
+- Battery voltage measured under the load of an idle packet: once 10 s after boot, then every hour.
 - Button (PB0): one, two or three quick clicks send a `press`, `double_press` or `triple_press`
   event. Hold PB0 for 3 s to open the OTA bootloader. The LED blinks once at boot and on every
   door change.
 - Diagnostics in Home Assistant: a count of anomalous resets (watchdog, lockup, fault) and the
-  last reset cause. They survive a battery change.
+  last reset cause. A watchdog or fault reset shows the cause `0040` (a software reset without
+  the bootloader's reset word); the watchdog resets a firmware that stops for over ~256 s; after a fault the sensor
+  sleeps until the same watchdog resets it, so a fault at every boot does not drain the battery. They survive a battery change.
 - Replay protection: the encryption counter never goes back, also across battery changes and OTA.
 - OTA updates of the app and of the bootloader through an ESPHome proxy.
 
@@ -49,11 +52,13 @@ Limits and risks:
   sensor then needs a new key, entered again in Home Assistant.
 - SWD does not answer while the release app sleeps (debug is off in sleep). It works in the
   bootloader. The probe scripts catch the chip awake by pulsing the reset pad.
-- Not measured yet: average current against stock, bootloader current, and range at the door's
-  usual place.
+- Current, measured on one unit at 3.0 V with a PPK2: 6.9 uA average with the door closed
+  (stock 7.1 uA), plus 2.3 mC per door change (stock 1.6 mC). So the average stays below stock
+  up to about 30 door changes per day. Not measured yet: bootloader current and range at the
+  door's usual place.
 - Light sensor: in the dark the reading needs several seconds to settle after the sensor is
   powered, so a short settle gives values that cannot tell dark from small light. The firmware
-  powers the sensor for 10 s every 60 s. Treat the light value as a coarse level.
+  powers the sensor for 5 s every 60 s. Treat the light value as a coarse level.
 
 ## Hardware
 

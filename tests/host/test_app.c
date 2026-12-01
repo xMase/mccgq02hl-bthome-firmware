@@ -30,7 +30,7 @@ extern volatile uint8_t g_debug_fault;
 #define LOW_BATTERY_CODE 1607u   // 1902 mV
 #define GOOD_BATTERY_CODE 2453u  // 2900 mV
 #define CRASH_EXIT 43            // a signal reached the child: a crash, or the debug fault hook
-#define BT_CALLS 12              // Bluetooth calls app.c checks in bt_calls_of_a_session
+#define BT_CALLS 14              // Bluetooth calls app.c checks in bt_calls_of_a_session (3 starts, each sets the TX power)
 
 static const uint8_t bindkey[16] = { 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77,
                                      0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd, 0xee, 0xff };
@@ -135,7 +135,7 @@ static void handoff_boot_and_events(void)
   CHECK(fake_nvm_get(FAKE_NVM_BINDKEY, stored, sizeof stored) && memcmp(stored, bindkey, 16) == 0);
   CHECK(fake_packets == 1 && fake_last_counter == 132 && fake_adv_interval == 80);
   fake_run(BURST_END_MS);
-  CHECK(fake_packets == 2 && fake_adv_interval == 16000 && fake_adv_running);
+  CHECK(fake_packets == 2 && fake_adv_interval == 48000 && fake_adv_running);
   fake_battery_code = GOOD_BATTERY_CODE;
   fake_light_code = 1234;
   fake_run(20000);  // light read and first battery sample
@@ -185,6 +185,41 @@ static void clicks_and_bounces(void)
   fake_process_required = true;
   app_process_action();
   fake_send(0x7fffffffu);  // an event app.c does not handle
+}
+
+// Bursts at ~10 dBm, idle at 0 dBm and every 30 s: the power applies at each advertiser start.
+static void tx_power_per_mode(void)
+{
+  boot();
+  CHECK(fake_adv_power == 100 && fake_adv_interval == 80);
+  fake_run(BURST_END_MS);
+  CHECK(fake_adv_power == 0 && fake_adv_interval == 48000);
+  door_to(!fake_door);
+  CHECK(fake_adv_power == 100 && fake_adv_interval == 80);
+  press_release();
+  fake_run(500);                               // the click is decided 400 ms after the release: press packet, new burst
+  fake_send(sl_bt_evt_advertiser_timeout_id);  // a press just went out: the burst goes on
+  CHECK(fake_adv_power == 100);
+  fake_run(BURST_END_MS + 1100);
+  CHECK(fake_adv_power == 0 && fake_adv_interval == 48000);
+}
+
+// A sample taken by a burst TX is dropped; an idle TX 10 s after the burst takes it again. GOOD on air
+// during the burst and the 10 s after it, LOW later: a kept burst sample, a retry right at the burst
+// end (GOOD) or no retry (0) would let the hold reboot.
+static void battery_sampled_on_idle_tx_only(void)
+{
+  boot();
+  fake_run(9000);
+  door_to(!fake_door);  // burst ~9.0-12.0 s; the first battery arm comes at 10 s
+  fake_battery_code = GOOD_BATTERY_CODE;
+  fake_run(11500);  // to ~21.5 s: the burst ends at ~12 s, the retry arms at ~22 s
+  fake_battery_code = LOW_BATTERY_CODE;
+  fake_run(2000);
+  button_to(0);
+  fake_run(4000);            // the 3 s hold plus the blinks before the reboot (hold_reboots)
+  CHECK(fake_reboots == 0);  // refused: the idle sample (1902 mV) is below OTA_MIN_MV
+  button_to(1);
 }
 
 // A second boot starts timers that run already: the sleeptimer refuses, and app.c keeps the old ones.
@@ -364,6 +399,8 @@ int main(void)
   cycle(first_boot_without_key);
   stage_handoff();
   cycle(handoff_boot_and_events);
+  cycle(tx_power_per_mode);
+  cycle(battery_sampled_on_idle_tx_only);
   g_bindkey_handoff.magic = 0;  // the key is in NVM3 now, as on the device
   set_reset(RST_WDOG0, BOOTLOADER_RESET_SIGNATURE_INVALID, 0);
   cycle(clicks_and_bounces);

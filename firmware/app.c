@@ -47,12 +47,14 @@
 // Advertising timing, in the stack's units: interval 0.625 ms, duration 10 ms.
 #define BURST_INTERVAL 80    // 50 ms
 #define BURST_DURATION 300   // 3 s
-#define IDLE_INTERVAL 16000  // 10 s
-#define TX_POWER_DBM_X10 0   // 0 dBm for idle and burst (spec, "Proposed timing")
+#define IDLE_INTERVAL 48000  // 30 s (owner, 2026-11-30)
+// As stock 2.1.0: events at ~10 dBm (the stack caps legacy advertising below it), 0 dBm otherwise.
+#define BURST_TX_DBM_X10 100
+#define IDLE_TX_DBM_X10 0
 
 #define DEBOUNCE_MS 10
 #define LIGHT_PERIOD_MS 60000u
-#define LIGHT_SETTLE_MS 10000u  // PD4 high to the read, in EM2 (owner, 2026-11-17)
+#define LIGHT_SETTLE_MS 5000u  // PD4 high to the read, in EM2 (owner, 2026-11-30)
 #define BATTERY_PERIOD_MS 3600000u
 #define BATTERY_FIRST_MS 10000u
 #define LED_BLINK_MS 100   // on and off time; one blink at boot and per door change
@@ -78,6 +80,7 @@ static door_debounce_t deb;
 static door_debounce_t btn;               // same debounce as the door, as stock
 static uint8_t led_steps;                 // LED toggles left in the current pattern
 static volatile uint16_t battery_loaded;  // code sampled during a TX, set in the IADC interrupt
+static bool bursting, battery_due;        // battery from an idle TX only: a 10 dBm burst TX loads the cell more
 static sl_sleeptimer_timer_handle_t t_debounce, t_btn_debounce, t_light, t_light_read, t_battery, t_battery_first, t_led;
 static sl_sleeptimer_timer_handle_t t_hold, t_reboot, t_kind_hold, t_click;
 static diag_t diag;
@@ -124,12 +127,10 @@ static void publish(void)
   uint8_t buf[BTHOME_ADV_LEN], len;
   psa_status_t ps = bthome_build(buf, &len, &now, ctr.value, mac, key_id);
   app_assert(ps == PSA_SUCCESS, "bthome_build %ld", (long)ps);
-  sl_status_t sc = sl_bt_legacy_advertiser_set_data(adv, sl_bt_advertiser_advertising_data_packet,
-                                                    len, buf);
+  sl_status_t sc = sl_bt_legacy_advertiser_set_data(adv, sl_bt_advertiser_advertising_data_packet, len, buf);
   app_assert_status(sc);
   sent = now;
-  sl_sleeptimer_restart_timer_ms(&t_kind_hold, KIND_HOLD_MS, raise,
-                                 (void *)(uintptr_t)SIG_KIND_HOLD, 0, 0);
+  sl_sleeptimer_restart_timer_ms(&t_kind_hold, KIND_HOLD_MS, raise, (void *)(uintptr_t)SIG_KIND_HOLD, 0, 0);
 }
 
 // Sends the latest readings if they differ from the payload on air, then a decided click event;
@@ -184,41 +185,47 @@ static void led_tick(void)
   }
 }
 
-// A burst never arms the battery: only SIG_BATTERY does; the sample is taken on the next TX, normally an idle one.
+// TX power and timing apply only at a start (sl_bt_api.h); the stop also ends a burst restarted before its timeout.
+static void adv_start(uint16_t interval, uint16_t duration, int16_t power)
+{
+  (void)sl_bt_advertiser_stop(adv);
+  int16_t set_power;
+  sl_status_t sc = sl_bt_advertiser_set_tx_power(adv, power, &set_power);
+  app_assert_status(sc);
+  sc = sl_bt_advertiser_set_timing(adv, interval, interval, duration, 0);
+  app_assert_status(sc);
+  sc = sl_bt_legacy_advertiser_start(adv, sl_bt_legacy_advertiser_non_connectable);
+  app_assert_status(sc);
+}
+
 static void burst_start(void)
 {
   if (adv == SL_BT_INVALID_ADVERTISING_SET_HANDLE) {
     return;
   }
-  (void)sl_bt_advertiser_stop(adv);  // not running at boot
-  sl_status_t sc = sl_bt_advertiser_set_timing(adv, BURST_INTERVAL, BURST_INTERVAL, BURST_DURATION, 0);
-  app_assert_status(sc);
-  sc = sl_bt_legacy_advertiser_start(adv, sl_bt_legacy_advertiser_non_connectable);
-  app_assert_status(sc);
+  bursting = true;
+  adv_start(BURST_INTERVAL, BURST_DURATION, BURST_TX_DBM_X10);
 }
 
 static void idle_start(void)
 {
-  // A burst restarted just before a queued timeout is still running: stop it, as burst_start does.
-  (void)sl_bt_advertiser_stop(adv);
-  sl_status_t sc = sl_bt_advertiser_set_timing(adv, IDLE_INTERVAL, IDLE_INTERVAL, 0, 0);
-  app_assert_status(sc);
-  sc = sl_bt_legacy_advertiser_start(adv, sl_bt_legacy_advertiser_non_connectable);
-  app_assert_status(sc);
+  bursting = false;
+  adv_start(IDLE_INTERVAL, 0, IDLE_TX_DBM_X10);
+  if (battery_due) {  // a burst took the sample: retry once the cell has recovered from the burst load
+    sl_sleeptimer_restart_timer_ms(&t_battery_first, BATTERY_FIRST_MS, raise, (void *)(uintptr_t)SIG_BATTERY, 0, 0);
+  }
 }
 
 static void light_start(void)
 {
   hw_light_on();
-  sl_sleeptimer_restart_timer_ms(&t_light_read, LIGHT_SETTLE_MS, raise,
-                                 (void *)(uintptr_t)SIG_LIGHT_READ, 0, 0);
+  sl_sleeptimer_restart_timer_ms(&t_light_read, LIGHT_SETTLE_MS, raise, (void *)(uintptr_t)SIG_LIGHT_READ, 0, 0);
 }
 
 static void debounce_start(void)
 {
   door_debounce_init(&deb, deb.stable);  // every edge restarts the count, as stock does
-  sl_sleeptimer_restart_periodic_timer_ms(&t_debounce, DEBOUNCE_MS, raise,
-                                          (void *)(uintptr_t)SIG_DEBOUNCE, 0, 0);
+  sl_sleeptimer_restart_periodic_timer_ms(&t_debounce, DEBOUNCE_MS, raise, (void *)(uintptr_t)SIG_DEBOUNCE, 0, 0);
 }
 
 static void debounce_tick(void)
@@ -376,32 +383,23 @@ static void boot(void)
   now.door_open = deb.stable;
   // now.battery_mv stays 0 until the first sample, 10 s after boot (t_battery_first): the first
   // packet has no voltage object, so HA keeps its last value under load (owner, 2026-11-16).
-  now.light = BTHOME_LIGHT_NONE;  // no 3D object until the first 10 s sample (owner, 2026-11-17)
+  now.light = BTHOME_LIGHT_NONE;  // no 3D object until the first 5 s sample (owner, 2026-11-17)
   now.resets = diag.count;
   now.cause = diag.cause;
   now.version = SL_APPLICATION_VERSION;
   now.kind = BTHOME_BOOT;  // until the boot burst ends
-
   blink(1);
-
   if (has_key) {
     sc = sl_bt_advertiser_create_set(&adv);
-    app_assert_status(sc);
-    int16_t set_power;
-    sc = sl_bt_advertiser_set_tx_power(adv, TX_POWER_DBM_X10, &set_power);
     app_assert_status(sc);
     publish();  // the first packet uses the boot counter, which is below the stored mark
     burst_start();
   }
-
   light_start();
-  sl_sleeptimer_start_periodic_timer_ms(&t_light, LIGHT_PERIOD_MS, raise,
-                                        (void *)(uintptr_t)SIG_LIGHT, 0, 0);
-  sl_sleeptimer_start_periodic_timer_ms(&t_battery, BATTERY_PERIOD_MS, raise,
-                                        (void *)(uintptr_t)SIG_BATTERY, 0, 0);
+  sl_sleeptimer_start_periodic_timer_ms(&t_light, LIGHT_PERIOD_MS, raise, (void *)(uintptr_t)SIG_LIGHT, 0, 0);
+  sl_sleeptimer_start_periodic_timer_ms(&t_battery, BATTERY_PERIOD_MS, raise, (void *)(uintptr_t)SIG_BATTERY, 0, 0);
   // The boot burst's first TX is inside the boot load transient (~2.57 V): sample 10 s later.
-  sl_sleeptimer_start_timer_ms(&t_battery_first, BATTERY_FIRST_MS, raise,
-                               (void *)(uintptr_t)SIG_BATTERY, 0, 0);
+  sl_sleeptimer_start_timer_ms(&t_battery_first, BATTERY_FIRST_MS, raise, (void *)(uintptr_t)SIG_BATTERY, 0, 0);
 }
 
 static void on_signals(uint32_t sig)
@@ -432,7 +430,7 @@ static void on_signals(uint32_t sig)
     hw_wdog_feed();
 #ifndef BUILD_RELEASE
     if (g_debug_fault == 1) {
-      (void)*(volatile uint32_t *)0xFFFFFFF0u;  // BusFault -> HardFault -> WDOG0 within ~256 s
+      (void)*(volatile uint32_t *)0xFFFFFFF0u;  // BusFault -> HardFault -> reset
     }
 #endif
     light_start();
@@ -446,10 +444,12 @@ static void on_signals(uint32_t sig)
     update();
   }
   if (sig & SIG_BATTERY) {
-    hw_battery_arm(battery_done);  // the next idle TX (<= 10 s) samples it
+    battery_due = true;
+    hw_battery_arm(battery_done);  // the next TX samples it; a burst sample is dropped, idle_start retries 10 s later
     update();
   }
-  if (sig & SIG_BATTERY_DONE) {
+  if (sig & SIG_BATTERY_DONE && !bursting) {
+    battery_due = false;
     now.battery_mv = battery_mv(battery_loaded);
     update();
   }
