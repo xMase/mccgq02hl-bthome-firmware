@@ -14,7 +14,8 @@ through an ESPHome Bluetooth proxy, with no probe.
 
 ## Status and limits
 
-Release 1.0.5 runs on a real unit and reports to Home Assistant.
+Release 1.1.0 runs on a real unit (watchdog, fault and current checked on the chip). Release
+1.0.5 reported to Home Assistant on a real unit; 1.1.0 in Home Assistant is not checked yet.
 
 What works:
 
